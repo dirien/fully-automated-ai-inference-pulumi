@@ -1,0 +1,73 @@
+#cloud-config
+# Zero-touch Ollama GPU box. Cloud-agnostic: no provider metadata, no static creds.
+# The Pulumi program substitutes the model name on the `ollama pull` line below
+# before this is passed as user-data (AWS/GCP) or custom-data (Azure).
+
+write_files:
+  # Make Ollama listen on every interface and never unload the model from VRAM.
+  - path: /etc/systemd/system/ollama.service.d/override.conf
+    content: |
+      [Service]
+      Environment="OLLAMA_HOST=0.0.0.0:11434"
+      Environment="OLLAMA_KEEP_ALIVE=-1"
+
+  # Runs once on the post-reboot boot, after the GPU driver is loaded.
+  - path: /usr/local/bin/ollama-setup.sh
+    permissions: '0755'
+    content: |
+      #!/usr/bin/env bash
+      set -euxo pipefail
+
+      # Install Ollama; the installer creates and starts the ollama systemd unit.
+      curl -fsSL https://ollama.com/install.sh | sh
+
+      # Pick up the OLLAMA_HOST / OLLAMA_KEEP_ALIVE override written above.
+      systemctl daemon-reload
+      systemctl enable ollama.service
+      systemctl restart ollama.service
+
+      # Wait for the daemon to bind its socket before pulling. This is the box
+      # waiting on its OWN local daemon, not an external readiness gate.
+      until curl -fsS http://127.0.0.1:11434/api/tags >/dev/null 2>&1; do
+        sleep 2
+      done
+
+      # Pre-pull the model so the endpoint answers on the very first request.
+      ollama pull __MODEL__
+
+      # One-shot: never run again on future boots.
+      systemctl disable ollama-setup.service
+
+  - path: /etc/systemd/system/ollama-setup.service
+    content: |
+      [Unit]
+      Description=One-time Ollama install and model pull
+      After=network-online.target
+      Wants=network-online.target
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/bin/ollama-setup.sh
+      RemainAfterExit=true
+      # The model pull runs for several minutes; without this, systemd's default
+      # 90s start timeout kills the service mid-download and the model never lands.
+      TimeoutStartSec=0
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  - apt-get update
+  - DEBIAN_FRONTEND=noninteractive apt-get -y upgrade
+  # linux-headers-generic also covers the kernel the upgrade above may have pulled
+  # in, so DKMS builds the NVIDIA module for the kernel that boots next.
+  - DEBIAN_FRONTEND=noninteractive apt-get install -y "linux-headers-$(uname -r)" linux-headers-generic ubuntu-drivers-common
+  # --gpgpu selects the headless server driver branch, the right one for a compute
+  # GPU like the T4; bare `ubuntu-drivers install` would pull the desktop stack.
+  - ubuntu-drivers install --gpgpu
+  - systemctl enable ollama-setup.service
+
+power_state:
+  mode: reboot
+  message: Rebooting to load the NVIDIA driver before Ollama setup
+  condition: true

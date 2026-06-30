@@ -1,0 +1,7 @@
+# Example stack config. Point `environment` at your own Pulumi ESC environment
+# that brokers an OIDC login into this cloud (see the repo README and blog post).
+environment:
+  - your-org/auth
+config:
+  ai-inference-azure:location: eastus
+  ai-inference-azure:model: qwen2.5:14b

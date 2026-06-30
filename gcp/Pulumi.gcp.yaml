@@ -1,0 +1,8 @@
+# Example stack config. Point `environment` at your own Pulumi ESC environment
+# that brokers an OIDC login into this cloud (see the repo README and blog post).
+environment:
+  - your-org/auth
+config:
+  ai-inference-gcp:project: your-gcp-project-id
+  ai-inference-gcp:zone: us-central1-a
+  ai-inference-gcp:model: qwen2.5:14b

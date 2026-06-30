@@ -1,0 +1,3 @@
+name: ai-inference-azure
+runtime: nodejs
+description: Zero-touch GPU inference server (Ollama) on Azure (Standard_NC4as_T4_v3, NVIDIA T4), deployed with Pulumi.

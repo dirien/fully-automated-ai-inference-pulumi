@@ -1,0 +1,3 @@
+name: ai-inference-aws
+runtime: nodejs
+description: Zero-touch GPU inference server (Ollama) on AWS (g4dn.xlarge, NVIDIA T4), deployed with Pulumi.
